@@ -22,6 +22,7 @@ import {
   Flame,
   CheckCircle,
   Sparkles,
+  Download,
 } from "lucide-react";
 
 export default function Shorts() {
@@ -36,6 +37,7 @@ export default function Shorts() {
   const [activeCommentsShortId, setActiveCommentsShortId] = useState(null);
   const [newComment, setNewComment] = useState("");
   const [shareToast, setShareToast] = useState("");
+  const [downloadingId, setDownloadingId] = useState(null);
 
   const containerRef = useRef(null);
   const videoRefs = useRef([]);
@@ -160,6 +162,40 @@ export default function Shorts() {
       navigator.clipboard.writeText(shareUrl);
       setShareToast("Link copied to clipboard! 🔥");
       setTimeout(() => setShareToast(""), 3000);
+    }
+  };
+
+  const handleDownloadShort = async (short) => {
+    if (!short?.videoFile) return;
+    setDownloadingId(short._id);
+
+    try {
+      let downloadUrl = short.videoFile;
+      if (downloadUrl.includes("/upload/")) {
+        downloadUrl = downloadUrl.replace("/upload/", "/upload/fl_attachment/");
+      }
+
+      const response = await fetch(downloadUrl);
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const safeTitle = (short.title || "short").replace(/[^a-zA-Z0-9_-]/g, "_");
+      a.download = `${safeTitle}.mp4`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+
+      setShareToast("Short saved to your device! 📥");
+      setTimeout(() => setShareToast(""), 3000);
+    } catch {
+      const fallbackUrl = short.videoFile.includes("/upload/")
+        ? short.videoFile.replace("/upload/", "/upload/fl_attachment/")
+        : short.videoFile;
+      window.open(fallbackUrl, "_blank");
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -378,6 +414,22 @@ export default function Shorts() {
                     <Share2 className="w-5 h-5" />
                   </div>
                   <span className="text-xs font-bold text-white drop-shadow">Share</span>
+                </button>
+
+                {/* Download / Save Button */}
+                <button
+                  onClick={() => handleDownloadShort(short)}
+                  disabled={downloadingId === short._id}
+                  className="flex flex-col items-center gap-1 group/btn"
+                >
+                  <div className="w-11 h-11 rounded-full bg-black/40 hover:bg-black/60 backdrop-blur-md flex items-center justify-center text-white transition shadow-lg">
+                    {downloadingId === short._id ? (
+                      <Loader2 className="w-5 h-5 animate-spin text-accent" />
+                    ) : (
+                      <Download className="w-5 h-5 group-hover/btn:text-accent transition" />
+                    )}
+                  </div>
+                  <span className="text-xs font-bold text-white drop-shadow">Save</span>
                 </button>
 
                 {/* Spinning Vinyl Disc */}

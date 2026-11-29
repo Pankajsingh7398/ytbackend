@@ -4,6 +4,7 @@ import { Subscription } from "../models/subscription.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { createNotification } from "../utils/notification.helper.js";
 
 const toggleSubscription = asyncHandler(async (req, res) => {
     const { channelId } = req.params;
@@ -42,6 +43,14 @@ const toggleSubscription = asyncHandler(async (req, res) => {
     await Subscription.create({
         subscriber: req.user._id,
         channel: channelId,
+    });
+
+    // Trigger in-app notification
+    createNotification({
+        recipient: channelId,
+        sender: req.user._id,
+        type: "subscribe",
+        message: `${req.user.fullName || "Someone"} subscribed to your channel`,
     });
 
     return res

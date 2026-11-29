@@ -1,14 +1,21 @@
 import mongoose, { isValidObjectId } from "mongoose";
 import { Like } from "../models/like.model.js";
+import { Video } from "../models/video.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { createNotification } from "../utils/notification.helper.js";
 
 const toggleVideoLike = asyncHandler(async (req, res) => {
     const { videoId } = req.params;
 
     if (!isValidObjectId(videoId)) {
         throw new ApiError(400, "Invalid Video ID");
+    }
+
+    const video = await Video.findById(videoId).select("owner title");
+    if (!video) {
+        throw new ApiError(404, "Video not found");
     }
 
     const existingLike = await Like.findOne({
@@ -26,6 +33,15 @@ const toggleVideoLike = asyncHandler(async (req, res) => {
     await Like.create({
         video: videoId,
         likedBy: req.user._id,
+    });
+
+    // Notify video owner
+    createNotification({
+        recipient: video.owner,
+        sender: req.user._id,
+        type: "like",
+        video: video._id,
+        message: `${req.user.fullName || "Someone"} liked your video: "${video.title}"`,
     });
 
     return res

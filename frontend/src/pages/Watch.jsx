@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { videoApi } from "../api/video.api";
@@ -15,6 +15,10 @@ import {
   CheckCircle2,
   MessageSquare,
   Eye,
+  Download,
+  Check,
+  Maximize,
+  Sliders,
 } from "lucide-react";
 
 export default function Watch() {
@@ -71,6 +75,132 @@ export default function Watch() {
     commentMutation.mutate(commentText);
   };
 
+  const [downloading, setDownloading] = useState(false);
+  const [downloadSuccess, setDownloadSuccess] = useState(false);
+  const [downloadOpen, setDownloadOpen] = useState(false);
+  const [shareToast, setShareToast] = useState("");
+
+  const videoRef = useRef(null);
+  const containerRef = useRef(null);
+  const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
+
+  // Keyboard Shortcuts: Space, J, L, M, F
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+      const v = videoRef.current;
+      if (!v) return;
+
+      if (e.key === " " || e.key === "k") {
+        e.preventDefault();
+        v.paused ? v.play() : v.pause();
+      } else if (e.key === "j" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        v.currentTime = Math.max(0, v.currentTime - 10);
+      } else if (e.key === "l" || e.key === "ArrowRight") {
+        e.preventDefault();
+        v.currentTime = Math.min(v.duration, v.currentTime + 10);
+      } else if (e.key === "m") {
+        e.preventDefault();
+        v.muted = !v.muted;
+      } else if (e.key === "f") {
+        e.preventDefault();
+        if (document.fullscreenElement) {
+          document.exitFullscreen();
+        } else {
+          containerRef.current?.requestFullscreen();
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  const changeSpeed = (speed) => {
+    setPlaybackSpeed(speed);
+    if (videoRef.current) {
+      videoRef.current.playbackRate = speed;
+    }
+    setSpeedMenuOpen(false);
+  };
+
+  const togglePiP = async () => {
+    try {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
+      } else if (videoRef.current) {
+        await videoRef.current.requestPictureInPicture();
+      }
+    } catch (err) {
+      console.warn("PiP not supported or failed:", err);
+    }
+  };
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen();
+    } else {
+      containerRef.current?.requestFullscreen();
+    }
+  };
+
+  const handleDownload = async (format = "mp4") => {
+    if (!video?.videoFile) return;
+    setDownloading(true);
+    setDownloadOpen(false);
+
+    try {
+      let downloadUrl = video.videoFile;
+      if (downloadUrl.includes("/upload/")) {
+        const flag = format === "mp3" ? "fl_attachment,f_mp3" : "fl_attachment";
+        downloadUrl = downloadUrl.replace("/upload/", `/upload/${flag}/`);
+        if (format === "mp3") {
+          downloadUrl = downloadUrl.replace(/\.[^/.]+$/, ".mp3");
+        }
+      }
+
+      const response = await fetch(downloadUrl);
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const safeTitle = (video.title || "video").replace(/[^a-zA-Z0-9_-]/g, "_");
+      a.download = `${safeTitle}.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+
+      setDownloadSuccess(true);
+      setTimeout(() => setDownloadSuccess(false), 3000);
+    } catch {
+      const fallbackUrl = video.videoFile.includes("/upload/")
+        ? video.videoFile.replace("/upload/", "/upload/fl_attachment/")
+        : video.videoFile;
+      window.open(fallbackUrl, "_blank");
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const handleShare = async () => {
+    const shareUrl = window.location.href;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: video?.title || "Streamly Video",
+          url: shareUrl,
+        });
+      } catch {}
+    } else {
+      navigator.clipboard.writeText(shareUrl);
+      setShareToast("Link copied to clipboard! 🚀");
+      setTimeout(() => setShareToast(""), 3000);
+    }
+  };
+
   if (videoLoading) {
     return (
       <div className="flex flex-col items-center justify-center py-28 text-muted">
@@ -95,15 +225,74 @@ export default function Watch() {
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
       {/* Primary Video Column (2 spans on desktop) */}
       <div className="lg:col-span-2 space-y-5">
-        {/* HTML5 Native / Cloudinary Video Player */}
-        <div className="aspect-video w-full rounded-2xl overflow-hidden bg-black border border-border/70 shadow-2xl relative">
+        {/* High Performance Video Player Container */}
+        <div
+          ref={containerRef}
+          className="aspect-video w-full rounded-2xl overflow-hidden bg-black border border-border/70 shadow-2xl relative group"
+        >
           <video
+            ref={videoRef}
             src={video.videoFile}
             controls
             autoPlay
             poster={video.thumbnail}
             className="w-full h-full object-contain"
           />
+
+          {/* Quick Player Bar (Speed, PiP, Fullscreen) */}
+          <div className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-2 bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/10 text-white z-20">
+            {/* Speed Selector */}
+            <div className="relative">
+              <button
+                onClick={() => setSpeedMenuOpen(!speedMenuOpen)}
+                className="text-xs font-semibold hover:text-accent transition px-1.5 py-0.5 rounded cursor-pointer flex items-center gap-1"
+                title="Playback Speed"
+              >
+                <span>{playbackSpeed}x</span>
+              </button>
+
+              {speedMenuOpen && (
+                <div
+                  onMouseLeave={() => setSpeedMenuOpen(false)}
+                  className="absolute right-0 mt-2 w-24 bg-[#14151B] border border-border rounded-xl shadow-2xl py-1 z-30 animate-fade-in flex flex-col"
+                >
+                  {[0.5, 0.75, 1, 1.25, 1.5, 2].map((s) => (
+                    <button
+                      key={s}
+                      onClick={() => changeSpeed(s)}
+                      className={`px-3 py-1 text-xs text-left transition ${
+                        playbackSpeed === s
+                          ? "text-accent font-bold bg-accent/10"
+                          : "text-gray-300 hover:bg-white/5"
+                      }`}
+                    >
+                      {s}x
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <span className="text-white/20">|</span>
+
+            {/* Picture in Picture */}
+            <button
+              onClick={togglePiP}
+              className="text-xs hover:text-accent transition px-1 cursor-pointer"
+              title="Picture in Picture"
+            >
+              PiP
+            </button>
+
+            {/* Fullscreen */}
+            <button
+              onClick={toggleFullscreen}
+              className="hover:text-accent transition px-1 cursor-pointer"
+              title="Toggle Fullscreen (F)"
+            >
+              <Maximize className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
 
         {/* Video Title */}
@@ -148,7 +337,7 @@ export default function Watch() {
           </div>
 
           {/* Action Buttons */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 relative">
             <button
               onClick={() => likeMutation.mutate()}
               disabled={!isAuthenticated || likeMutation.isPending}
@@ -162,10 +351,58 @@ export default function Watch() {
               <span>{video.likesCount || 0}</span>
             </button>
 
-            <button className="flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold bg-card border border-border text-gray-300 hover:text-white transition">
+            <button
+              onClick={handleShare}
+              className="flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold bg-card border border-border text-gray-300 hover:text-white hover:border-white/20 transition cursor-pointer"
+            >
               <Share2 className="w-4 h-4" />
               <span className="hidden sm:inline">Share</span>
             </button>
+
+            {/* Download Button & Dropdown */}
+            <div className="relative">
+              <button
+                onClick={() => setDownloadOpen(!downloadOpen)}
+                disabled={downloading}
+                className="flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold bg-gradient-to-r from-accent to-pink-500 hover:from-accent-hover hover:to-pink-600 text-white shadow-md shadow-accent/20 transition cursor-pointer disabled:opacity-50"
+              >
+                {downloading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Saving...</span>
+                  </>
+                ) : downloadSuccess ? (
+                  <>
+                    <Check className="w-4 h-4 text-green-300" />
+                    <span>Downloaded!</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-4 h-4" />
+                    <span className="hidden sm:inline">Download</span>
+                  </>
+                )}
+              </button>
+
+              {downloadOpen && (
+                <div className="absolute right-0 mt-2 w-48 rounded-2xl bg-[#14151B] border border-border shadow-2xl py-2 px-2 z-50 animate-fade-in flex flex-col gap-1">
+                  <button
+                    onClick={() => handleDownload("mp4")}
+                    className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-white hover:bg-white/10 transition text-left"
+                  >
+                    <span>Full HD Video</span>
+                    <span className="text-[10px] text-accent font-bold uppercase">MP4</span>
+                  </button>
+                  <button
+                    onClick={() => handleDownload("mp3")}
+                    className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-gray-200 hover:bg-white/10 transition text-left"
+                  >
+                    <span>Audio Only</span>
+                    <span className="text-[10px] text-pink-400 font-bold uppercase">MP3</span>
+                  </button>
+                </div>
+              )}
+            </div>
 
             <button className="flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold bg-card border border-border text-gray-300 hover:text-white transition">
               <BookmarkPlus className="w-4 h-4" />
@@ -173,6 +410,14 @@ export default function Watch() {
             </button>
           </div>
         </div>
+
+        {/* Share Toast Notification */}
+        {shareToast && (
+          <div className="p-3 rounded-xl bg-accent/20 border border-accent/40 text-accent text-xs font-semibold flex items-center gap-2 animate-fade-in">
+            <CheckCircle2 className="w-4 h-4" />
+            <span>{shareToast}</span>
+          </div>
+        )}
 
         {/* Description Box */}
         <div className="p-4 rounded-2xl bg-card border border-border/50 text-sm space-y-2">

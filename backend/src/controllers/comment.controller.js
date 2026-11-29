@@ -4,6 +4,7 @@ import { Video } from "../models/video.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { createNotification } from "../utils/notification.helper.js";
 
 const getVideoComments = asyncHandler(async (req, res) => {
     const { videoId } = req.params;
@@ -106,6 +107,15 @@ const addComment = asyncHandler(async (req, res) => {
         content: content.trim(),
         video: videoId,
         owner: req.user._id,
+    });
+
+    // Notify video owner
+    createNotification({
+        recipient: video.owner,
+        sender: req.user._id,
+        type: "comment",
+        video: video._id,
+        message: `${req.user.fullName || "Someone"} commented: "${content.trim().slice(0, 45)}..."`,
     });
 
     const populatedComment = await Comment.findById(comment._id).populate(
