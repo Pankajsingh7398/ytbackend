@@ -33,6 +33,25 @@ const videoSchema = new Schema(
             type: Boolean,
             default: false,
         },
+        isShort: {
+            type: Boolean,
+            default: false,
+            index: true,
+        },
+        tags: [
+            {
+                type: String,
+                trim: true,
+            },
+        ],
+        soundTitle: {
+            type: String,
+            default: "Original Audio",
+        },
+        soundArtist: {
+            type: String,
+            default: "Streamly Creator",
+        },
         owner: {
             type: Schema.Types.ObjectId,
             ref: "User",

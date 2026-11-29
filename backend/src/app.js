@@ -34,4 +34,15 @@ app.use("/api/v1/subscriptions", subscriptionRouter);
 app.use("/api/v1/playlist", playlistRouter);
 app.use("/api/v1/tweets", tweetRouter);
 
+// Global Error Handler Middleware
+app.use((err, req, res, next) => {
+    const statusCode = err.statusCode || 500;
+    return res.status(statusCode).json({
+        statusCode,
+        message: err.message || "Internal Server Error",
+        success: false,
+        errors: err.errors || []
+    });
+});
+
 export { app };

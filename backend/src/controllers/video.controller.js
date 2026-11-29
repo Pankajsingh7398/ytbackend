@@ -88,10 +88,10 @@ const getAllVideos = asyncHandler(async (req, res) => {
 });
 
 const publishAVideo = asyncHandler(async (req, res) => {
-    const { title, description } = req.body;
+    const { title, description = "", isShort = false, soundTitle, soundArtist, tags } = req.body;
 
-    if (!title?.trim() || !description?.trim()) {
-        throw new ApiError(400, "Title and description are required");
+    if (!title?.trim()) {
+        throw new ApiError(400, "Title is required");
     }
 
     const videoFileLocalPath = req.files?.videoFile?.[0]?.path;
@@ -101,29 +101,47 @@ const publishAVideo = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Video file is required");
     }
 
-    if (!thumbnailLocalPath) {
-        throw new ApiError(400, "Thumbnail file is required");
+    const isShortBool = isShort === "true" || isShort === true;
+
+    if (!thumbnailLocalPath && !isShortBool) {
+        throw new ApiError(400, "Thumbnail file is required for regular videos");
     }
 
     const videoFile = await uploadOnCloudinary(videoFileLocalPath);
-    const thumbnail = await uploadOnCloudinary(thumbnailLocalPath);
 
     if (!videoFile?.url) {
         throw new ApiError(500, "Error while uploading video file to Cloudinary");
     }
 
-    if (!thumbnail?.url) {
-        throw new ApiError(500, "Error while uploading thumbnail to Cloudinary");
+    let thumbnailUrl = "";
+    if (thumbnailLocalPath) {
+        const thumbnail = await uploadOnCloudinary(thumbnailLocalPath);
+        thumbnailUrl = thumbnail?.url || "";
+    } else {
+        // Auto-generate thumbnail snapshot from Cloudinary video URL
+        thumbnailUrl = videoFile.url.replace(/\.[^/.]+$/, ".jpg");
+    }
+
+    // Parse tags if provided
+    let parsedTags = [];
+    if (tags) {
+        parsedTags = Array.isArray(tags)
+            ? tags
+            : tags.split(",").map((t) => t.trim().replace(/^#/, "")).filter(Boolean);
     }
 
     const video = await Video.create({
         title,
-        description,
+        description: description || title,
         duration: videoFile.duration || 0,
         videoFile: videoFile.url,
-        thumbnail: thumbnail.url,
+        thumbnail: thumbnailUrl,
         owner: req.user._id,
         isPublished: true,
+        isShort: isShortBool || (videoFile.duration > 0 && videoFile.duration <= 60),
+        tags: parsedTags,
+        soundTitle: soundTitle || "Original Audio",
+        soundArtist: soundArtist || req.user.fullName || "Streamly Creator",
     });
 
     const createdVideo = await Video.findById(video._id);
@@ -135,6 +153,95 @@ const publishAVideo = asyncHandler(async (req, res) => {
     return res
         .status(201)
         .json(new ApiResponse(201, createdVideo, "Video published successfully"));
+});
+
+const getShortsFeed = asyncHandler(async (req, res) => {
+    const { page = 1, limit = 10 } = req.query;
+
+    const pipeline = [
+        {
+            $match: {
+                isPublished: true,
+                isShort: true,
+            },
+        },
+        {
+            $lookup: {
+                from: "users",
+                localField: "owner",
+                foreignField: "_id",
+                as: "owner",
+                pipeline: [
+                    {
+                        $project: {
+                            fullName: 1,
+                            username: 1,
+                            avatar: 1,
+                        },
+                    },
+                ],
+            },
+        },
+        {
+            $addFields: {
+                owner: { $first: "$owner" },
+            },
+        },
+        {
+            $lookup: {
+                from: "likes",
+                localField: "_id",
+                foreignField: "video",
+                as: "likes",
+            },
+        },
+        {
+            $lookup: {
+                from: "comments",
+                localField: "_id",
+                foreignField: "video",
+                as: "comments",
+            },
+        },
+        {
+            $addFields: {
+                likesCount: { $size: "$likes" },
+                commentsCount: { $size: "$comments" },
+                isLiked: {
+                    $cond: {
+                        if: {
+                            $and: [
+                                { $ne: [req.user?._id, undefined] },
+                                { $in: [req.user?._id, "$likes.likedBy"] },
+                            ],
+                        },
+                        then: true,
+                        else: false,
+                    },
+                },
+            },
+        },
+        {
+            $project: {
+                likes: 0,
+                comments: 0,
+            },
+        },
+        {
+            $sort: { createdAt: -1 },
+        },
+    ];
+
+    const options = {
+        page: parseInt(page, 10),
+        limit: parseInt(limit, 10),
+    };
+
+    const shorts = await Video.aggregatePaginate(Video.aggregate(pipeline), options);
+
+    return res
+        .status(200)
+        .json(new ApiResponse(200, shorts, "Shorts feed fetched successfully"));
 });
 
 const getVideoById = asyncHandler(async (req, res) => {
@@ -336,6 +443,7 @@ const togglePublishStatus = asyncHandler(async (req, res) => {
 export {
     getAllVideos,
     publishAVideo,
+    getShortsFeed,
     getVideoById,
     updateVideo,
     deleteVideo,

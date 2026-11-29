@@ -2,15 +2,19 @@ import { Router } from "express";
 import {
     getAllVideos,
     publishAVideo,
+    getShortsFeed,
     getVideoById,
     updateVideo,
     deleteVideo,
     togglePublishStatus,
 } from "../controllers/video.controller.js";
-import { verifyJWT } from "../middlewares/auth.middleware.js";
+import { verifyJWT, optionalVerifyJWT } from "../middlewares/auth.middleware.js";
 import { upload } from "../middlewares/multer.middleware.js";
 
 const router = Router();
+
+// Shorts Feed
+router.route("/shorts/feed").get(optionalVerifyJWT, getShortsFeed);
 
 router
     .route("/")

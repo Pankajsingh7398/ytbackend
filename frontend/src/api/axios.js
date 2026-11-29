@@ -39,7 +39,21 @@ apiClient.interceptors.response.use(
         return Promise.reject(refreshError);
       }
     }
-    return Promise.reject(error.response?.data || error.message);
+    const serverError = error.response?.data;
+    let message = error.message;
+
+    if (typeof serverError === "object" && serverError !== null && serverError.message) {
+      message = serverError.message;
+    } else if (typeof serverError === "string") {
+      const preMatch = serverError.match(/<pre>([\s\S]*?)<\/pre>/i);
+      if (preMatch) {
+        message = preMatch[1].replace(/<[^>]+>/g, "").split("\n")[0].replace(/^Error:\s*/, "").trim();
+      } else {
+        message = serverError.replace(/<[^>]+>/g, "").trim() || error.message;
+      }
+    }
+
+    return Promise.reject(new Error(message));
   }
 );
 

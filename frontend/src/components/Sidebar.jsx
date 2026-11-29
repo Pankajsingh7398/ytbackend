@@ -2,6 +2,7 @@ import React from "react";
 import { NavLink } from "react-router-dom";
 import {
   Home,
+  Zap,
   Compass,
   Flame,
   Tv,
@@ -18,6 +19,7 @@ import {
 export default function Sidebar({ isCollapsed }) {
   const mainNav = [
     { to: "/", icon: Home, label: "Home" },
+    { to: "/shorts", icon: Zap, label: "Shorts", badge: "HOT" },
     { to: "/explore", icon: Compass, label: "Explore" },
     { to: "/trending", icon: Flame, label: "Trending" },
     { to: "/subscriptions", icon: Tv, label: "Subscriptions" },
@@ -59,7 +61,16 @@ export default function Sidebar({ isCollapsed }) {
               title={item.label}
             >
               <item.icon className="w-5 h-5 flex-shrink-0" />
-              {!isCollapsed && <span>{item.label}</span>}
+              {!isCollapsed && (
+                <div className="flex items-center justify-between flex-1">
+                  <span>{item.label}</span>
+                  {item.badge && (
+                    <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-full bg-gradient-to-r from-red-500 to-pink-500 text-white tracking-wider animate-pulse">
+                      {item.badge}
+                    </span>
+                  )}
+                </div>
+              )}
             </NavLink>
           ))}
         </div>
@@ -85,7 +96,16 @@ export default function Sidebar({ isCollapsed }) {
               title={item.label}
             >
               <item.icon className="w-5 h-5 flex-shrink-0" />
-              {!isCollapsed && <span>{item.label}</span>}
+              {!isCollapsed && (
+                <div className="flex items-center justify-between flex-1">
+                  <span>{item.label}</span>
+                  {item.badge && (
+                    <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-full bg-gradient-to-r from-red-500 to-pink-500 text-white tracking-wider animate-pulse">
+                      {item.badge}
+                    </span>
+                  )}
+                </div>
+              )}
             </NavLink>
           ))}
         </div>

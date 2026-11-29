@@ -3,6 +3,8 @@ import apiClient from "./axios";
 export const videoApi = {
   getAllVideos: (params) => apiClient.get("/videos", { params }),
 
+  getShortsFeed: (params) => apiClient.get("/videos/shorts/feed", { params }),
+
   getVideoById: (videoId) => apiClient.get(`/videos/${videoId}`),
 
   publishVideo: (formData) =>
