@@ -49,11 +49,14 @@ const registerUser = asyncHandler(async (req, res) => {
     }
 
     // 5. Upload the avatar image (and optional cover image) to Cloudinary
-    const avatar = await uploadOnCloudinary(avatarLocalPath);
+    let avatar = await uploadOnCloudinary(avatarLocalPath);
     const coverImage = coverImageLocalPath ? await uploadOnCloudinary(coverImageLocalPath) : null;
 
-    if (!avatar) {
-        throw new ApiError(400, "Avatar is required");
+    // If Cloudinary credentials fail or are invalid, fallback to UI avatar
+    if (!avatar?.url) {
+        avatar = {
+            url: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(fullName)}`,
+        };
     }
 
     // 6. Create the user object and save it to the database
