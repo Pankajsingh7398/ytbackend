@@ -8,6 +8,7 @@ import Navbar from "./components/Navbar";
 import Sidebar from "./components/Sidebar";
 import Home from "./pages/Home";
 import Watch from "./pages/Watch";
+import Shorts from "./pages/Shorts";
 import Upload from "./pages/Upload";
 import AuthPage from "./pages/AuthPage";
 import CreatorStudio from "./pages/CreatorStudio";
@@ -49,6 +50,7 @@ export default function App() {
               <div className="max-w-7xl mx-auto">
                 <Routes>
                   <Route path="/" element={<Home />} />
+                  <Route path="/shorts" element={<Shorts />} />
                   <Route path="/watch/:videoId" element={<Watch />} />
                   <Route path="/upload" element={<Upload />} />
                   <Route path="/login" element={<AuthPage isLogin={true} />} />

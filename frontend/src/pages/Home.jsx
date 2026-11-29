@@ -1,9 +1,9 @@
 import React, { useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { videoApi } from "../api/video.api";
 import VideoCard from "../components/VideoCard";
-import { Sparkles, Compass, AlertCircle, Loader2 } from "lucide-react";
+import { Sparkles, Compass, AlertCircle, Loader2, Zap, Flame, ChevronRight } from "lucide-react";
 
 const CATEGORIES = [
   "All",
@@ -31,6 +31,12 @@ export default function Home() {
   });
 
   const videos = data?.data?.docs || data?.data || [];
+
+  const { data: shortsData } = useQuery({
+    queryKey: ["homeShorts"],
+    queryFn: () => videoApi.getShortsFeed({ limit: 6 }),
+  });
+  const homeShorts = shortsData?.data?.docs || shortsData?.data || [];
 
   return (
     <div className="space-y-6">
@@ -67,6 +73,51 @@ export default function Home() {
             </p>
           </div>
           <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-gradient-to-l from-accent/10 to-transparent pointer-events-none" />
+        </div>
+      )}
+
+      {/* Trending Shorts Shelf */}
+      {!searchQuery && homeShorts.length > 0 && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold text-white flex items-center gap-2">
+              <span className="p-1 rounded-lg bg-pink-500/20 text-pink-500">
+                <Zap className="w-4 h-4 fill-pink-500" />
+              </span>
+              <span>Trending Shorts</span>
+            </h2>
+            <Link
+              to="/shorts"
+              className="text-xs font-semibold text-accent hover:text-accent-hover flex items-center gap-1 group"
+            >
+              <span>Explore Feed</span>
+              <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+            {homeShorts.map((short) => (
+              <Link
+                key={short._id}
+                to="/shorts"
+                className="group relative aspect-[9/16] rounded-2xl overflow-hidden bg-card border border-border/80 hover:border-pink-500/60 shadow-lg hover:shadow-pink-500/20 transition-all transform hover:-translate-y-1"
+              >
+                <img
+                  src={short.thumbnail || short.videoFile.replace(/\.[^/.]+$/, ".jpg")}
+                  alt={short.title}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent flex flex-col justify-end p-3 text-left">
+                  <p className="text-xs font-bold text-white line-clamp-2 leading-snug drop-shadow">
+                    {short.title}
+                  </p>
+                  <p className="text-[10px] text-pink-400 font-semibold mt-1">
+                    {short.views || 0} views
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
         </div>
       )}
 
